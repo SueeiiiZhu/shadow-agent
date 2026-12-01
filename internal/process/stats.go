@@ -48,10 +48,18 @@ func (s *Supervisor) XrayStats(tag string) (map[string]int64, bool) {
 		return nil, false
 	}
 
+	return parseStatsOutput(out)
+}
+
+// parseStatsOutput decodes `xray api statsquery` JSON into stat name -> bytes.
+// The int64 "value" is a quoted string in older Xray releases (protobuf JSON
+// convention) and a bare number in newer ones, so both forms are accepted;
+// json.Number takes either. ok is false when the output cannot be parsed.
+func parseStatsOutput(out []byte) (map[string]int64, bool) {
 	var resp struct {
 		Stat []struct {
-			Name  string `json:"name"`
-			Value string `json:"value"`
+			Name  string      `json:"name"`
+			Value json.Number `json:"value"`
 		} `json:"stat"`
 	}
 	if err := json.Unmarshal(out, &resp); err != nil {
@@ -59,7 +67,7 @@ func (s *Supervisor) XrayStats(tag string) (map[string]int64, bool) {
 	}
 	m := make(map[string]int64, len(resp.Stat))
 	for _, st := range resp.Stat {
-		v, _ := strconv.ParseInt(st.Value, 10, 64)
+		v, _ := st.Value.Int64()
 		m[st.Name] = v
 	}
 	return m, true
